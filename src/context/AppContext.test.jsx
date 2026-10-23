@@ -39,6 +39,9 @@ describe('AppProvider.explore', () => {
   beforeEach(() => {
     localStorage.clear()
     ctx = undefined
+    // Mock call history is not cleared automatically between tests, and the
+    // delayed-request tests below wait for calls made by their own run.
+    vi.clearAllMocks()
 
     github.fetchOrg.mockImplementation(async login => ({ login, public_repos: 1 }))
     github.fetchRepos.mockImplementation(async org => [repoFor(org)])
@@ -99,6 +102,36 @@ describe('AppProvider.explore', () => {
     await act(async () => { release(); await run })
 
     // The late result belongs to org-a and must not be stored under org-b.
+    expect(ctx.pullsData).toEqual({})
+  })
+
+  it('discards results when a newer exploration starts while the analytics run is still re-exploring', async () => {
+    await act(async () => {
+      render(<AppProvider><Probe /></AppProvider>)
+    })
+
+    await act(async () => { await ctx.explore(['org-a']) })
+
+    // Without a PAT, runAdvanceAnalytics re-explores before fetching pull
+    // requests. Hold that re-exploration of org-a open until released.
+    let releaseOrg
+    github.fetchOrg.mockImplementation(login => login === 'org-a'
+      ? new Promise(resolve => { releaseOrg = () => resolve({ login, public_repos: 1 }) })
+      : Promise.resolve({ login, public_repos: 1 }))
+
+    let run
+    await act(async () => {
+      run = ctx.runAdvanceAnalytics()
+      await vi.waitFor(() => expect(releaseOrg).toBeDefined())
+    })
+
+    // A newer exploration completes while org-a is still being re-explored.
+    await act(async () => { await ctx.explore(['org-b']) })
+
+    await act(async () => { releaseOrg(); await run })
+
+    // The run belongs to the superseded org-a exploration and must not
+    // store its pull requests under org-b.
     expect(ctx.pullsData).toEqual({})
   })
 })

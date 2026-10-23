@@ -350,17 +350,23 @@ export function AppProvider({ children }) {
     if (advanceAnalyticsLoading) return
 
     let currentModel = model
+    // Identity of the exploration whose model this run analyses. When a
+    // re-exploration is needed, explore() assigns the new id synchronously
+    // before its first await, so reading it right after the call ties this
+    // run to that exploration rather than to any later one.
+    let runId = explorationId.current
     if (!isComplete) {
       setAdvanceAnalyticsLoading(true) // reflect "working" immediately
-      const freshModel = await runFullExplore()
+      const pending = runFullExplore()
+      runId = explorationId.current
+      const freshModel = await pending
       setAdvanceAnalyticsLoading(false)
-      if (!freshModel) return
+      if (!freshModel || runId !== explorationId.current) return
       currentModel = freshModel
     }
 
     if (!currentModel) return
 
-    const runId = explorationId.current
     setAdvanceAnalyticsLoading(true)
     const map = {}
     const repos = selectAnalysisRepos(currentModel.totalRepos)
@@ -389,19 +395,22 @@ export function AppProvider({ children }) {
     if (govLoading || advanceAnalyticsLoading) return
 
     let currentModel = model
+    // See runAdvanceAnalytics: tie this run to the exploration it analyses.
+    let runId = explorationId.current
     if (!isComplete) {
       setGovLoading(true)
       setAdvanceAnalyticsLoading(true)
-      const freshModel = await runFullExplore()
+      const pending = runFullExplore()
+      runId = explorationId.current
+      const freshModel = await pending
       setGovLoading(false)
       setAdvanceAnalyticsLoading(false)
-      if (!freshModel) return
+      if (!freshModel || runId !== explorationId.current) return
       currentModel = freshModel
     }
 
     if (!currentModel) return
 
-    const runId = explorationId.current
     setGovLoading(true)
     setAdvanceAnalyticsLoading(true)
 
