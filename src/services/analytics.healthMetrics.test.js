@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect,vi } from 'vitest'
 import {
   computeHealthScore,
   computeActivityClassification,
@@ -73,7 +73,21 @@ describe('computeActivityClassification', () => {
   })
 
   it('treats the exact 30-day boundary as Thriving (inclusive)', () => {
-    expect(computeActivityClassification({ pushed_at: daysAgoISO(30) })).toBe('Thriving')
+    vi.useFakeTimers()
+
+    try {
+      const fixedNow = new Date('2026-12-03T12:00:00.000Z')
+
+      vi.setSystemTime(fixedNow)
+
+      expect(
+        computeActivityClassification({
+          pushed_at: daysAgoISO(30)
+        })
+      ).toBe('Thriving')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
