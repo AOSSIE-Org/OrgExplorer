@@ -5,9 +5,8 @@ import { fetchGovernanceFiles } from '../services/github'
 
 const PAGE_SIZE = 10
 
-export default function GovernanceScorecards({ repos, issuesData, query, pat }) {
+export default function GovernanceScorecards({ repos, issuesData, query, pat, audits, setAudits }) {
   const [page, setPage] = useState(1)
-  const [audits, setAudits] = useState({})
   async function checkFiles(card) {
     const update = result => setAudits(current => ({ ...current, [card.name]: result }))
     update({ loading: true })

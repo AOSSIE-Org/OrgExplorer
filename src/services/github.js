@@ -147,11 +147,12 @@ export async function fetchGovernanceFiles(repo, pat) {
   const root = await fetchWithCache(base, pat)
   const directories = root.filter(entry => entry.type === 'dir' && ['docs', '.github'].includes(entry.name))
   const listings = [root, ...await Promise.all(directories.map(dir => fetchWithCache(`${base}/${dir.name}`, pat)))]
-  const names = listings.flat().filter(entry => entry.type === 'file').map(entry => entry.name)
+  const names = new Set(listings.flat().filter(entry => entry.type === 'file').map(entry => entry.name.toLowerCase()))
   // GitHub caps a directory listing at 1,000 entries. A missing match may be outside the sample.
   const absent = listings.some(entries => entries.length >= 1000) ? null : false
+  const extensions = ['', '.md', '.markdown', '.rst', '.txt', '.adoc']
   return Object.fromEntries(['README', 'CONTRIBUTING', 'SECURITY'].map(file =>
-    [file, names.some(name => name.split('.')[0].toUpperCase() === file) || absent]))
+    [file, extensions.some(ext => names.has(file.toLowerCase() + ext)) || absent]))
 }
 
 export const fetchOrg = (org, pat) =>

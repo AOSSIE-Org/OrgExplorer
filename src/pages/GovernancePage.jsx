@@ -60,6 +60,7 @@ export default function GovernancePage() {
   const [tab, setTab] = useState('dead')
   const [orgFilter, setOrgFilter] = useState('All Organizations')
   const [search, setSearch] = useState('')
+  const [fileAudits, setFileAudits] = useState({})
 
   const ITEMS_PER_PAGE = 10
   const [stalePage, setStalePage] = useState(1)
@@ -429,7 +430,8 @@ export default function GovernancePage() {
           </div>
         )}
 
-        {tab === 'scorecards' && <GovernanceScorecards key={orgFilter} repos={scorecardRepos} issuesData={issuesData} query={query} pat={pat} />}
+        {tab === 'scorecards' && <GovernanceScorecards key={orgFilter} repos={scorecardRepos} issuesData={issuesData}
+          query={query} pat={pat} audits={fileAudits} setAudits={setFileAudits} />}
 
         {/* Dead Issues */}
         {tab === 'dead' && (

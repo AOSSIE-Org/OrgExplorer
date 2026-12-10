@@ -1,10 +1,15 @@
 import React from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import GovernanceScorecards from './GovernanceScorecards'
+import ScorecardView from './GovernanceScorecards'
 import { fetchGovernanceFiles } from '../services/github'
 
 vi.mock('../services/github', () => ({ fetchGovernanceFiles: vi.fn() }))
+
+function GovernanceScorecards({ filter, ...props }) {
+  const [audits, setAudits] = React.useState({})
+  return <ScorecardView key={filter} {...props} audits={audits} setAudits={setAudits} />
+}
 
 it('keeps same-named repositories separate and excludes partial scores from the summary', () => {
   const repo = { name: 'app', license: {}, busFactor: { factor: 3 }, pushed_at: new Date().toISOString() }
@@ -28,10 +33,13 @@ it('paginates results and keeps filtered matches visible', () => {
 
 it('allows retrying an optional file check and updates the breakdown', async () => {
   fetchGovernanceFiles.mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ README: true, SECURITY: false })
-  render(<GovernanceScorecards repos={[{ name: 'app', orgLogin: 'org', license: null }]} pat="test" query="" />)
+  const props = { repos: [{ name: 'app', orgLogin: 'org', license: null }], pat: 'test', query: '' }
+  const { rerender } = render(<GovernanceScorecards {...props} filter="All Organizations" />)
   fireEvent.click(screen.getByText('Check community files'))
   expect(await screen.findByRole('status')).toHaveTextContent('Try again')
   fireEvent.click(screen.getByText('Check community files'))
   expect(await screen.findByText(/README: found/)).toHaveTextContent('SECURITY: missing')
+  rerender(<GovernanceScorecards {...props} filter="org" />)
   expect(screen.getByText('33/100')).toBeVisible()
+  expect(screen.queryByText('Check community files')).toBeNull()
 })

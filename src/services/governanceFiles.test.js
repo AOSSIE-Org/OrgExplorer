@@ -6,7 +6,8 @@ const repo = { orgLogin: 'sample', name: 'tools' }
 const file = name => ({ name, type: 'file' })
 
 it('checks conventional directories and ignores similarly named directories', async () => {
-  const root = [file('readme.rst'), { name: '.github', type: 'dir' }, { name: 'SECURITY', type: 'dir' }]
+  const root = [file('readme.rst'), file('SECURITY.md.example'), file('SECURITY.test.js'),
+    { name: '.github', type: 'dir' }, { name: 'SECURITY', type: 'dir' }]
   const fetch = vi.fn()
     .mockResolvedValueOnce(Response.json(root))
     .mockResolvedValueOnce(Response.json([file('CONTRIBUTING.md')]))

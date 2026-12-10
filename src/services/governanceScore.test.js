@@ -26,6 +26,14 @@ describe('governance score', () => {
     expect(card.signals.slice(3).map(signal => signal.value)).toEqual([null, null])
   })
 
+  it('gives each measured signal one fifth of a complete score', () => {
+    const card = governanceScore({ ...repo, busFactor: { factor: 1 }, pushed_at: daysAgo(0) }, [
+      { state: 'open', updated_at: daysAgo(100) }, { state: 'open', pull_request: {} },
+    ], now)
+    expect(card.signals.map(signal => signal.value)).toEqual([0, 100, 100, 0, 0])
+    expect(card.score).toBe(40)
+  })
+
   it('keeps missing evidence distinct from a measured zero', () => {
     expect(governanceScore({}, [{ state: 'open', updated_at: 'invalid' }], now).score).toBeNull()
     const card = governanceScore({ ...repo, busFactor: { factor: 1 }, license: null, pushed_at: daysAgo(200) }, [], now)
