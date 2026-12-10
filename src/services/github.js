@@ -141,6 +141,19 @@ async function fetchWithCache(url, pat) {
 }
 
 // Public service functions
+// Check common community-file locations only when a user requests a file audit.
+export async function fetchGovernanceFiles(repo, pat) {
+  const base = `https://api.github.com/repos/${encodeURIComponent(repo.orgLogin)}/${encodeURIComponent(repo.name)}/contents`
+  const root = await fetchWithCache(base, pat)
+  const directories = root.filter(entry => entry.type === 'dir' && ['docs', '.github'].includes(entry.name))
+  const listings = [root, ...await Promise.all(directories.map(dir => fetchWithCache(`${base}/${dir.name}`, pat)))]
+  const names = listings.flat().filter(entry => entry.type === 'file').map(entry => entry.name)
+  // GitHub caps a directory listing at 1,000 entries. A missing match may be outside the sample.
+  const absent = listings.some(entries => entries.length >= 1000) ? null : false
+  return Object.fromEntries(['README', 'CONTRIBUTING', 'SECURITY'].map(file =>
+    [file, names.some(name => name.split('.')[0].toUpperCase() === file) || absent]))
+}
+
 export const fetchOrg = (org, pat) =>
   fetchWithCache(`https://api.github.com/orgs/${org}`, pat)
 
