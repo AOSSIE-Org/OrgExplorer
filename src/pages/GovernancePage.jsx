@@ -3,6 +3,7 @@ import { FiRefreshCw, FiExternalLink, FiSearch } from 'react-icons/fi'
 import { useApp } from '../context/AppContext'
 import { C, PageTitle, EmptyOk } from '../components/UI'
 import EmptyStateCard from '../components/EmptyStateCard'
+import GovernanceScorecards from '../components/GovernanceScorecards'
 import AnalysisBanner from '../components/AnalysisBanner'
 import { GovernanceSkeleton } from '../components/Orgexplorerskeletons'
 
@@ -11,6 +12,7 @@ const TABS = [
   { key: 'zombie', label: 'Zombie PRs' },
   { key: 'stale', label: 'Stale Issues Ratio' },
   { key: 'license', label: 'No License' },
+  { key: 'scorecards', label: 'Health Scorecard' },
 ]
 
 const getStatus = ratio => {
@@ -45,6 +47,7 @@ const getStatus = ratio => {
 export default function GovernancePage() {
   const {
   orgs,
+  pat,
   model,
   issuesData,
   runAudit,
@@ -57,6 +60,7 @@ export default function GovernancePage() {
   const [tab, setTab] = useState('dead')
   const [orgFilter, setOrgFilter] = useState('All Organizations')
   const [search, setSearch] = useState('')
+  const [fileAudits, setFileAudits] = useState({})
 
   const ITEMS_PER_PAGE = 10
   const [stalePage, setStalePage] = useState(1)
@@ -64,6 +68,10 @@ export default function GovernancePage() {
   const [zombiePage, setZombiePage] = useState(1)
 
   const query = search.trim().toLowerCase()
+  const scorecardRepos = useMemo(() => {
+    const repos = model?.totalRepos ?? model?.allRepos ?? []
+    return orgFilter === 'All Organizations' ? repos : repos.filter(repo => repo.orgLogin === orgFilter)
+  }, [model, orgFilter])
 
   const handleSearchChange = e => {
     setSearch(e.target.value)
@@ -405,7 +413,7 @@ export default function GovernancePage() {
         </div>
 
         {/* Repository search */}
-        {tabTotals[tab] > 0 && (
+        {(tabTotals[tab] > 0 || (tab === 'scorecards' && scorecardRepos.length > 0)) && (
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 16 }}>
             <input
               value={search}
@@ -414,13 +422,16 @@ export default function GovernancePage() {
               aria-label="Search repositories in governance results"
               style={{ ...C.input, width: 280 }}
             />
-            {query && (
+            {query && tab !== 'scorecards' && (
               <span style={{ fontSize: 12, color: 'var(--text2)' }}>
                 {tabMatches[tab]} of {tabTotals[tab]} matching
               </span>
             )}
           </div>
         )}
+
+        {tab === 'scorecards' && <GovernanceScorecards key={orgFilter} repos={scorecardRepos} issuesData={issuesData}
+          query={query} pat={pat} audits={fileAudits} setAudits={setFileAudits} />}
 
         {/* Dead Issues */}
         {tab === 'dead' && (
