@@ -3,12 +3,15 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import ScorecardView from './GovernanceScorecards'
 import { fetchGovernanceFiles } from '../services/github'
+import GovernancePage from '../pages/GovernancePage'
+import { useApp } from '../context/AppContext'
 
 vi.mock('../services/github', () => ({ fetchGovernanceFiles: vi.fn() }))
+vi.mock('../context/AppContext', () => ({ useApp: vi.fn() }))
 
-function GovernanceScorecards({ filter, ...props }) {
+function GovernanceScorecards(props) {
   const [audits, setAudits] = React.useState({})
-  return <ScorecardView key={filter} {...props} audits={audits} setAudits={setAudits} />
+  return <ScorecardView {...props} audits={audits} setAudits={setAudits} />
 }
 
 it('keeps same-named repositories separate and excludes partial scores from the summary', () => {
@@ -31,15 +34,23 @@ it('paginates results and keeps filtered matches visible', () => {
   expect(screen.queryByText('org/10')).toBeNull()
 })
 
-it('allows retrying an optional file check and updates the breakdown', async () => {
+it('retains a successful file check and score across organization filter changes after a retry', async () => {
   fetchGovernanceFiles.mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ README: true, SECURITY: false })
-  const props = { repos: [{ name: 'app', orgLogin: 'org', license: null }], pat: 'test', query: '' }
-  const { rerender } = render(<GovernanceScorecards {...props} filter="All Organizations" />)
+  const repo = { id: 1, name: 'app', orgLogin: 'org', license: null }
+  useApp.mockReturnValue({ orgs: [{ login: 'org' }, { login: 'other' }], model: { allRepos: [repo], totalRepos: [repo] },
+    issuesData: {}, staleRepoStats: [], pat: 'test', auditComplete: true })
+  render(<GovernancePage />)
+  fireEvent.click(screen.getByRole('button', { name: 'Health Scorecard' }))
   fireEvent.click(screen.getByText('Check community files'))
   expect(await screen.findByRole('status')).toHaveTextContent('Try again')
   fireEvent.click(screen.getByText('Check community files'))
   expect(await screen.findByText(/README: found/)).toHaveTextContent('SECURITY: missing')
-  rerender(<GovernanceScorecards {...props} filter="org" />)
+  const filter = screen.getByRole('combobox', { name: 'Filter stats by organization' })
+  fireEvent.change(filter, { target: { value: 'other' } })
+  expect(screen.queryByText('33/100')).toBeNull()
+  fireEvent.change(filter, { target: { value: 'org' } })
   expect(screen.getByText('33/100')).toBeVisible()
+  expect(screen.getByText(/README: found/)).toHaveTextContent('SECURITY: missing')
+  expect(fetchGovernanceFiles).toHaveBeenCalledTimes(2)
   expect(screen.queryByText('Check community files')).toBeNull()
 })
