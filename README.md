@@ -56,9 +56,9 @@ and discover organization insights.
 
 - **Bus Factor & Risk Detection** — Identify single points of failure and contributor concentration risks, plus detailed per-contributor profile pages.
 
-- **Governance Audits** — Detect dead issues (>90 days open), zombie PRs (>90 days open), stale issue ratios, and repositories missing a license.
+- **Governance Audits** — Detect dead issues (>90 days open), zombie PRs (>90 days open), stale issue ratios, and repositories missing a license (analyzes up to 1,000 issues per repository).
 
-- **Authenticated Mode (Optional PAT)** — Add a GitHub Personal Access Token in Settings to unlock 5,000 req/hr (vs. 60 req/hr unauthenticated) and analyze all repositories with full pagination instead of representative subsets.
+- **Authenticated Mode (Optional PAT)** — Add a GitHub Personal Access Token in Settings to unlock 5,000 req/hr (vs. 60 req/hr unauthenticated) and analyze all repositories instead of representative subsets (contributor, issue, and PR fetches stop after 10 pages / 1,000 items per repository).
 
 ---
 
@@ -129,7 +129,7 @@ subgraph AUTH_LAYER["GitHub REST API v3 Request Logic"]
 
     AUTH_CHECK{PAT Available?}
 
-    AUTH_CHECK -- Yes --> AUTH_MODE[Authenticated Request<br/>5,000 req/hr · Full Org &amp; Pagination]
+    AUTH_CHECK -- Yes --> AUTH_MODE[Authenticated Request<br/>5,000 req/hr · All Repos &amp; Up to 10 Pages/Repo]
     AUTH_CHECK -- No --> UNAUTH_MODE[Unauthenticated Mode<br/>60 req/hour · Top-10 Repos &amp; Capped Pages]
 
 end
@@ -226,7 +226,7 @@ Dashboard, D3 network graph & Recharts views render
 
 #### Prerequisites
 
-- **Node.js**: 20.x or 22.x LTS (CI deploys with Node 22)
+- **Node.js**: 22.13 or later recommended (CI deploys with Node 22; Vite 8 requires `^20.19.0 || >=22.12.0`)
 - **npm**: Comes with Node.js
 
 1. **Clone & Install**
@@ -244,9 +244,10 @@ Dashboard, D3 network graph & Recharts views render
 
 3. **Run Tests**
    ```bash
-   npm test
+   npm test -- --run
    npm run coverage
    ```
+   (`npm test` alone starts Vitest in interactive watch mode; quit with `q` before running another command, or pass `-- --run` for a single run.)
 
 4. **Build & Preview for Production**
    ```bash
