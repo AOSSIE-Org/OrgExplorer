@@ -56,9 +56,9 @@ and discover organization insights.
 
 - **Bus Factor & Risk Detection** — Identify single points of failure and contributor concentration risks, plus detailed per-contributor profile pages.
 
-- **Governance Audits** — Detect dead issues (>90 days open), zombie PRs (>90 days open), stale issue ratios, and repositories missing a license (analyzes up to 1,000 issues per repository).
+- **Governance Audits** — Detect dead issues (>90 days open), zombie PRs (>90 days open), stale issue ratios, and repositories missing a license (fetches up to 100 combined issue and PR items per repository without a PAT, or up to 1,000 with a PAT).
 
-- **Authenticated Mode (Optional PAT)** — Add a GitHub Personal Access Token in Settings to unlock 5,000 req/hr (vs. 60 req/hr unauthenticated) and analyze all repositories instead of representative subsets (contributor, issue, and PR fetches stop after 10 pages / 1,000 items per repository).
+- **Authenticated Mode (Optional PAT)** — Add a GitHub Personal Access Token in Settings to unlock 5,000 req/hr (vs. 60 req/hr unauthenticated) and fetch repositories up to the organization's `public_repos` count instead of the unauthenticated top-10 repository subset (contributor, issue, and PR fetches stop after 10 pages / 1,000 items per repository).
 
 ---
 
@@ -129,7 +129,7 @@ subgraph AUTH_LAYER["GitHub REST API v3 Request Logic"]
 
     AUTH_CHECK{PAT Available?}
 
-    AUTH_CHECK -- Yes --> AUTH_MODE[Authenticated Request<br/>5,000 req/hr · All Repos &amp; Up to 10 Pages/Repo]
+    AUTH_CHECK -- Yes --> AUTH_MODE[Authenticated Request<br/>5,000 req/hr · Up to public_repos &amp; 10 Pages/Repo]
     AUTH_CHECK -- No --> UNAUTH_MODE[Unauthenticated Mode<br/>60 req/hour · Top-10 Repos &amp; Capped Pages]
 
 end
