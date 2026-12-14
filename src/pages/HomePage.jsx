@@ -390,7 +390,7 @@ export default function HomePage() {
               fontSize: 10,
               color: 'var(--text2)',
               letterSpacing: '.07em',
-              textTransform: 'uppercase',
+              textTransform: 'uppercase',  //small changes 
               marginTop: 2,
             }}>
               {l}
