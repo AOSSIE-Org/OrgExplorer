@@ -45,9 +45,23 @@ export default function HomePage() {
     setChips(prev => prev.filter(x => x !== c))
   }
 
-  // Restore a chip's text into the input so it can be edited.
+  // Restore a chip's text into the input while preserving pending input.
   const editChip = c => {
-    setChips(prev => prev.filter(x => x !== c))
+    const pending = input.trim()
+
+    setChips(prev => {
+      const updated = prev.filter(x => x !== c)
+
+      if (
+        pending &&
+        !updated.some(x => x.toLowerCase() === pending.toLowerCase())
+      ) {
+        updated.push(pending)
+      }
+
+      return updated
+    })
+
     setInput(c)
     inputRef.current?.focus()
   }
