@@ -45,18 +45,21 @@ export default function HomePage() {
     setChips(prev => prev.filter(x => x !== c))
   }
 
-  // Restore a chip's text into the input while preserving pending input.
+  // Restore a chip's text into the input while preserving pending organizations.
   const editChip = c => {
-    const pending = input.trim()
+    const parts = input.split(/[,+\s]+/).map(s => s.trim()).filter(Boolean)
 
     setChips(prev => {
       const updated = prev.filter(x => x !== c)
+      const seen = new Set(updated.map(x => x.toLowerCase()))
 
-      if (
-        pending &&
-        !updated.some(x => x.toLowerCase() === pending.toLowerCase())
-      ) {
-        updated.push(pending)
+      for (const p of parts) {
+        const key = p.toLowerCase()
+
+        if (!seen.has(key)) {
+          seen.add(key)
+          updated.push(p)
+        }
       }
 
       return updated
@@ -390,7 +393,7 @@ export default function HomePage() {
               fontSize: 10,
               color: 'var(--text2)',
               letterSpacing: '.07em',
-              textTransform: 'uppercase',  //small changes 
+              textTransform: 'uppercase',
               marginTop: 2,
             }}>
               {l}
