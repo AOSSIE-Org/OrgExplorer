@@ -91,7 +91,7 @@ export default function ContributorsPage() {
 
   const topActive = scopedContributors
     .slice(0, 10)
-    .filter(c => c.freshness > 50)
+    .filter(c => c.freshness > 10)
     .length
 
   const freshPct = scopedContributors.length
