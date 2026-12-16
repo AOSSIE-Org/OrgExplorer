@@ -1,62 +1,27 @@
 /**
- * Freshness Index – bug verification test
+ * Freshness Index – regression tests
  *
- * The card in ContributorsPage says "X of top 10 contributors active in last 90 days".
- * The filter was `c.freshness > 50`, which only counts contributors active in the
- * last ~50 days (not 90).  The correct threshold is `freshness > 10`
- * (because freshness = 100 − days, so freshness > 10 ↔ days < 90).
+ * These tests import the PRODUCTION selector functions exported from
+ * ContributorsPage.jsx.  If the threshold is ever reverted to > 50 (or any
+ * other wrong value), the tests that check 50/60/89-day contributors will
+ * fail immediately — no local copy is involved.
  *
- * This file has two suites that run the same boundary cases:
- *   "BUGGY filter"  – documents what the old code produced (wrong counts)
- *   "FIXED filter"  – documents what the corrected code produces (right counts)
+ * Boundary cases tested:
+ *   49 days  → freshness ~51  → inside 90-day window  → counted
+ *   50 days  → freshness ~50  → inside 90-day window  → counted   (was broken)
+ *   60 days  → freshness ~40  → inside 90-day window  → counted   (was broken)
+ *   89 days  → freshness ~11  → inside 90-day window  → counted   (was broken)
+ *   90 days  → freshness ~10  → boundary (days NOT < 90) → NOT counted
+ *   91 days  → freshness ~9   → outside window          → NOT counted
  *
- * Run before the fix → BUGGY suite passes, FIXED suite fails.
- * Run after  the fix → FIXED suite passes, BUGGY suite documents expected failures.
- *
- * Usage:
- *   npx vitest run src/pages/ContributorsPage.freshness.test.js
+ * Top-10 cap: 15-contributor list verifies only the first 10 are considered.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { countFreshTop10, computeFreshPct } from './ContributorsPage'
 
 // ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Build a minimal contributor object whose freshness matches N days since
- * their last active repo push.
- *
- * We replicate the formula from analytics.js:
- *   freshness = Math.max(0, 100 - (Date.now() - new Date(lastActive)) / 86_400_000)
- *
- * To get a clean integer freshness we pin Date.now() with vi.setSystemTime.
- */
-function makeContributor(daysAgo, login) {
-  const NOW = Date.now()
-  const lastActive = new Date(NOW - daysAgo * 86_400_000).toISOString()
-  const freshness = Math.max(0, 100 - (NOW - new Date(lastActive)) / 86_400_000)
-  return { login: login ?? `user-${daysAgo}d`, freshness, lastActive }
-}
-
-/** The filter the card CURRENTLY uses (buggy – counts only last ~50 days). */
-function countActiveTop10_BUGGY(contributors) {
-  return contributors
-    .slice(0, 10)
-    .filter(c => c.freshness > 50)
-    .length
-}
-
-/** The filter after the fix (counts last 90 days, matching the label). */
-function countActiveTop10_FIXED(contributors) {
-  return contributors
-    .slice(0, 10)
-    .filter(c => c.freshness > 10)
-    .length
-}
-
-// ---------------------------------------------------------------------------
-// Pin time so fractional-ms drift doesn't affect the integer-day boundaries
+// Pin time so the freshness arithmetic produces exact integers at boundaries
 // ---------------------------------------------------------------------------
 beforeEach(() => {
   vi.useFakeTimers()
@@ -68,115 +33,107 @@ afterEach(() => {
 })
 
 // ---------------------------------------------------------------------------
-// Boundary cases – shared input data
+// Helper – build a minimal contributor whose freshness matches N days ago,
+// replicating the formula in analytics.js:
+//   freshness = Math.max(0, 100 - (Date.now() - new Date(lastActive)) / 86_400_000)
 // ---------------------------------------------------------------------------
-//  49 days ago → freshness ≈ 51  → inside 90-day window ✔
-//  50 days ago → freshness ≈ 50  → inside 90-day window ✔
-//  60 days ago → freshness ≈ 40  → inside 90-day window ✔
-//  89 days ago → freshness ≈ 11  → inside 90-day window ✔
-//  90 days ago → freshness ≈ 10  → boundary – outside (days NOT < 90) ✘
-//  91 days ago → freshness ≈  9  → outside 90-day window ✘
+function contrib(daysAgo, login) {
+  const lastActive = new Date(Date.now() - daysAgo * 86_400_000).toISOString()
+  const freshness = Math.max(0, 100 - (Date.now() - new Date(lastActive)) / 86_400_000)
+  return { login: login ?? `user-${daysAgo}d`, freshness }
+}
 
 // ---------------------------------------------------------------------------
-// Suite 1 – BUGGY filter (freshness > 50)
-// Shows what the old code counted, so you can see it's wrong.
+// countFreshTop10 – boundary tests
 // ---------------------------------------------------------------------------
-describe('BUGGY filter (freshness > 50) – documents the broken behaviour', () => {
+describe('countFreshTop10 – 90-day window boundary', () => {
 
-  it('49 days ago: freshness ~51 → counted (freshness > 50 is true)', () => {
-    const count = countActiveTop10_BUGGY([makeContributor(49)])
-    expect(count).toBe(1) // just barely passes
+  it('counts a contributor last active 49 days ago (freshness ~51)', () => {
+    expect(countFreshTop10([contrib(49)])).toBe(1)
   })
 
-  it('50 days ago: freshness ~50 → NOT counted (50 > 50 is false) – BUG: should be counted', () => {
-    const count = countActiveTop10_BUGGY([makeContributor(50)])
-    expect(count).toBe(0) // ← wrong; contributor is within 90-day window but excluded
+  it('counts a contributor last active 50 days ago (freshness ~50) – was broken with > 50', () => {
+    expect(countFreshTop10([contrib(50)])).toBe(1)
   })
 
-  it('60 days ago: freshness ~40 → NOT counted – BUG: should be counted', () => {
-    const count = countActiveTop10_BUGGY([makeContributor(60)])
-    expect(count).toBe(0) // ← wrong
+  it('counts a contributor last active 60 days ago (freshness ~40) – was broken with > 50', () => {
+    expect(countFreshTop10([contrib(60)])).toBe(1)
   })
 
-  it('89 days ago: freshness ~11 → NOT counted – BUG: should be counted', () => {
-    const count = countActiveTop10_BUGGY([makeContributor(89)])
-    expect(count).toBe(0) // ← wrong
+  it('counts a contributor last active 89 days ago (freshness ~11) – was broken with > 50', () => {
+    expect(countFreshTop10([contrib(89)])).toBe(1)
   })
 
-  it('90 days ago: freshness ~10 → NOT counted (correct exclusion)', () => {
-    const count = countActiveTop10_BUGGY([makeContributor(90)])
-    expect(count).toBe(0) // coincidentally correct
+  it('does NOT count a contributor last active exactly 90 days ago (freshness ~10 – boundary)', () => {
+    // freshness > 10 is false when freshness === 10, so 90 days is excluded
+    expect(countFreshTop10([contrib(90)])).toBe(0)
   })
 
-  it('91 days ago: freshness ~9 → NOT counted (correct exclusion)', () => {
-    const count = countActiveTop10_BUGGY([makeContributor(91)])
-    expect(count).toBe(0) // correct
+  it('does NOT count a contributor last active 91 days ago (freshness ~9)', () => {
+    expect(countFreshTop10([contrib(91)])).toBe(0)
   })
 
-  it('top-10 scenario: 3 contributors at 60/70/80 days → buggy code reports 0, label claims 3', () => {
-    const contributors = [
-      makeContributor(60, 'alice'),
-      makeContributor(70, 'bob'),
-      makeContributor(80, 'carol'),
-    ]
-    // All three are inside the 90-day window, so the card should show "3 of top 10…"
-    // but the buggy filter returns 0
-    expect(countActiveTop10_BUGGY(contributors)).toBe(0) // ← BUG exposed
-  })
 })
 
 // ---------------------------------------------------------------------------
-// Suite 2 – FIXED filter (freshness > 10)
-// All six boundary cases should produce the correct answer.
+// countFreshTop10 – top-10 cap
+// 15 contributors: positions 1-10 are within 90 days, positions 11-15 are not
+// Only the first 10 (by array order = sort order from analytics.js) count.
 // ---------------------------------------------------------------------------
-describe('FIXED filter (freshness > 10) – what the corrected code produces', () => {
+describe('countFreshTop10 – top-10 cap with 15 contributors', () => {
 
-  it('49 days ago: freshness ~51 → counted ✔', () => {
-    expect(countActiveTop10_FIXED([makeContributor(49)])).toBe(1)
+  it('counts exactly 10 when all 15 are fresh – cap stops at 10', () => {
+    const all15Fresh = Array.from({ length: 15 }, (_, i) => contrib(10, `user-${i}`))
+    expect(countFreshTop10(all15Fresh)).toBe(10)
   })
 
-  it('50 days ago: freshness ~50 → counted ✔ (was broken before)', () => {
-    expect(countActiveTop10_FIXED([makeContributor(50)])).toBe(1)
-  })
-
-  it('60 days ago: freshness ~40 → counted ✔ (was broken before)', () => {
-    expect(countActiveTop10_FIXED([makeContributor(60)])).toBe(1)
-  })
-
-  it('89 days ago: freshness ~11 → counted ✔ (was broken before)', () => {
-    expect(countActiveTop10_FIXED([makeContributor(89)])).toBe(1)
-  })
-
-  it('90 days ago: freshness ~10 → NOT counted ✔ (correct boundary)', () => {
-    // freshness > 10 is false when freshness === 10 exactly
-    expect(countActiveTop10_FIXED([makeContributor(90)])).toBe(0)
-  })
-
-  it('91 days ago: freshness ~9 → NOT counted ✔', () => {
-    expect(countActiveTop10_FIXED([makeContributor(91)])).toBe(0)
-  })
-
-  it('top-10 scenario: 3 contributors at 60/70/80 days → correctly reports 3', () => {
+  it('counts only fresh contributors inside the top 10, ignores positions 11-15', () => {
+    // Positions 1-7: active within 90 days
+    // Positions 8-10: older than 90 days (should be excluded)
+    // Positions 11-15: active within 90 days (should be ignored — outside top 10)
     const contributors = [
-      makeContributor(60, 'alice'),
-      makeContributor(70, 'bob'),
-      makeContributor(80, 'carol'),
+      ...Array.from({ length: 7 },  (_, i) => contrib(30, `fresh-${i}`)),   // 1-7
+      ...Array.from({ length: 3 },  (_, i) => contrib(95, `stale-${i}`)),   // 8-10
+      ...Array.from({ length: 5 },  (_, i) => contrib(20, `beyond-${i}`)),  // 11-15
     ]
-    expect(countActiveTop10_FIXED(contributors)).toBe(3)
+    expect(countFreshTop10(contributors)).toBe(7) // only positions 1-7 pass
   })
 
-  it('freshPct calculation: 3 active out of 10 → 30%', () => {
-    // Replicates the full freshPct formula from ContributorsPage
+  it('returns 0 when the top 10 are all stale even if positions 11+ are fresh', () => {
     const contributors = [
-      makeContributor(60, 'alice'),
-      makeContributor(70, 'bob'),
-      makeContributor(80, 'carol'),
-      makeContributor(95, 'dave'),   // outside 90-day window
-      makeContributor(100, 'eve'),   // outside 90-day window
+      ...Array.from({ length: 10 }, (_, i) => contrib(95, `stale-${i}`)),
+      ...Array.from({ length: 5 },  (_, i) => contrib(10, `fresh-${i}`)),
     ]
-    const topActive = countActiveTop10_FIXED(contributors)
-    const freshPct = Math.round(topActive / Math.min(10, contributors.length) * 100)
-    expect(topActive).toBe(3)
-    expect(freshPct).toBe(60) // 3 / 5 contributors * 100
+    expect(countFreshTop10(contributors)).toBe(0)
   })
+
+})
+
+// ---------------------------------------------------------------------------
+// computeFreshPct – percentage calculation
+// ---------------------------------------------------------------------------
+describe('computeFreshPct', () => {
+
+  it('returns 0 when there are no contributors', () => {
+    expect(computeFreshPct(0, 0)).toBe(0)
+  })
+
+  it('returns 100 when all 10 top contributors are active', () => {
+    expect(computeFreshPct(10, 10)).toBe(100)
+  })
+
+  it('returns 50 when 5 of the top 10 are active', () => {
+    expect(computeFreshPct(5, 10)).toBe(50)
+  })
+
+  it('uses total as denominator when org has fewer than 10 contributors', () => {
+    // 3 active out of only 5 total contributors → 3/5 = 60%
+    expect(computeFreshPct(3, 5)).toBe(60)
+  })
+
+  it('caps denominator at 10 even when total exceeds 10', () => {
+    // 7 active, 50 total contributors → denominator is min(10,50)=10 → 70%
+    expect(computeFreshPct(7, 50)).toBe(70)
+  })
+
 })

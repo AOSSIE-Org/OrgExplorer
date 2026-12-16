@@ -10,6 +10,30 @@ import { AiOutlineInfoCircle } from "react-icons/ai";
 import AnalysisBanner from '../components/AnalysisBanner'
 import { ContributorSkeleton } from '../components/Orgexplorerskeletons'
 
+/**
+ * Returns how many of the top-N contributors (by sort order) have been
+ * active within the last 90 days.
+ * freshness = 100 − days_since_last_repo_push, so the 90-day boundary
+ * is freshness > 10 (100 − 90 = 10).
+ * Exported so the selector can be unit-tested against real production logic.
+ */
+export function countFreshTop10(contributors, n = 10) {
+  return contributors
+    .slice(0, n)
+    .filter(c => c.freshness > 10)
+    .length
+}
+
+/**
+ * Converts the raw active count into the 0-100 percentage shown on the card.
+ * Uses Math.min(n, total) as the denominator to handle orgs with fewer than
+ * n contributors.
+ */
+export function computeFreshPct(topActive, totalContributors, n = 10) {
+  if (!totalContributors) return 0
+  return Math.round(topActive / Math.min(n, totalContributors) * 100)
+}
+
 export default function ContributorsPage() {
   const { model, isComplete, loading, runFullExplore, orgs } = useApp()
   const [search, setSearch] = useState('')
@@ -89,16 +113,8 @@ export default function ContributorsPage() {
   if (loading) return <ContributorSkeleton />
   if (!model) return null
 
-  const topActive = scopedContributors
-    .slice(0, 10)
-    .filter(c => c.freshness > 10)
-    .length
-
-  const freshPct = scopedContributors.length
-    ? Math.round(
-      topActive / Math.min(10, scopedContributors.length) * 100
-    )
-    : 0
+  const topActive = countFreshTop10(scopedContributors)
+  const freshPct = computeFreshPct(topActive, scopedContributors.length)
 
   const connectors = scopedContributors.filter(
     c => c.isConnector
