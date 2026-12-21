@@ -24,8 +24,10 @@ export default function OverviewPage() {
   const infoRef = useRef(null)
   const location = useLocation();
   const chips = location.state?.chips || [];
-  const verifiedOrgs = orgs.map(o => o.login);
-  const notVerifiedOrgs = chips.filter(c => !verifiedOrgs.some(org => c.trim() === org));
+  // GitHub org names are case-insensitive, so compare and dedupe them that way
+  const loadedOrgs = new Set(orgs.map(o => o.login.toLowerCase()));
+  const requestedOrgs = new Map(chips.map(c => [c.trim().toLowerCase(), c.trim()]));
+  const notVerifiedOrgs = [...requestedOrgs].filter(([key]) => !loadedOrgs.has(key)).map(([, name]) => name);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -110,9 +112,9 @@ export default function OverviewPage() {
         onRun={runFullExplore}
       />
       {/* Org identity bar */}
-      {chips.length > orgs.length && (
+      {notVerifiedOrgs.length > 0 && (
         <div className="text-amber-400 mb-4">
-          {`Analysis completed with warnings: ${chips.length - orgs.length} of ${chips.length} organizations could not be loaded: ${notVerifiedOrgs.join(', ')}.`}
+          {`Analysis completed with warnings: ${notVerifiedOrgs.length} of ${requestedOrgs.size} organizations could not be loaded: ${notVerifiedOrgs.join(', ')}.`}
         </div>
       )}
       <div
