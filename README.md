@@ -251,6 +251,8 @@ Dashboard renders visual intelligence
 
 ### Quick Start
 
+**Prerequisites:** Node.js current LTS (20.x or 22.x; if commands fail, upgrade Node first) and npm (comes with Node; this repo uses `package-lock.json` for consistency).
+
 1. **Clone & Install**
    ```bash
    git clone https://github.com/AOSSIE-Org/OrgExplorer.git
@@ -267,19 +269,52 @@ Dashboard renders visual intelligence
 3. **Build for Production**
    ```bash
    npm run build
+   npm run preview
    ```
 
-For detailed setup instructions, see [CONTRIBUTING.md](./CONTRIBUTING.md).
+If `.env.example` exists, copy it to `.env` and fill in values as documented. Otherwise, no environment files are required for local development.
+
+### Project Structure
+
+```
+OrgExplorer/
+├── public/              # Static assets (logos, etc.)
+├── src/
+│   ├── App.tsx         # Root component
+│   ├── main.tsx        # React entry point
+│   ├── components/     # Reusable components
+│   ├── pages/          # Page components
+│   ├── utils/          # Helper functions
+│   └── styles/         # Global & module styles
+├── index.html          # HTML entry point
+├── vite.config.ts      # Vite configuration
+├── eslint.config.js    # ESLint rules (ESLint 9)
+├── tsconfig.json       # TypeScript config
+└── package.json        # Dependencies & scripts
+```
+
+### Before Submitting a PR
+
+There is no test script yet. Run these and fix any errors:
+
+```bash
+npm run lint      # Check code style and TypeScript
+npm run build     # Ensure production build succeeds
+```
+
+### Code Standards
+
+- Follow the existing **ESLint** configuration (`eslint.config.js`) and match patterns in nearby files.
+- Use `const` by default; only use `let` when reassignment is needed.
+- **No unnecessary dependencies**: use browser APIs when possible.
+- **Type safety**: use TypeScript for new code; avoid `any` when possible.
+- Don't commit API keys, build outputs, or `node_modules`.
 
 ---
 
 ## 🤝 Contributing
 
-We welcome contributions from developers, designers, and open-source enthusiasts. See [CONTRIBUTING.md](./CONTRIBUTING.md) for:
-- How to report bugs and suggest features
-- Development workflow and coding standards
-- Pull request guidelines
-- Community communication
+We welcome contributions from developers, designers, and open-source enthusiasts. See [CONTRIBUTING.md](./CONTRIBUTING.md). Before starting work, comment on the issue (or a [discussion](https://github.com/AOSSIE-Org/OrgExplorer/discussions)), and wait for maintainer confirmation on the approach for significant changes. Use Discord for architecture questions and early-stage ideas.
 
 
 
