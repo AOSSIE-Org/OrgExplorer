@@ -37,6 +37,11 @@ and discover organization insights.
 - Technology stack distribution
 - Real-time organizational metrics
 
+Open **Governance → Health Scorecard** to compare repositories by bus factor, governance files,
+push activity, issue responsiveness and PR resolution. Run the audit to populate issue and PR
+samples. With a PAT, each card can also check for README, CONTRIBUTING and SECURITY files.
+Expand **How scores are calculated** for the weights, time windows and treatment of missing data.
+
 ---
 
 ## 🚀 Features

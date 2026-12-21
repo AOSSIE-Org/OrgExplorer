@@ -107,6 +107,9 @@ see git history around "PR-metrics scoping" for a real example.
 ## Derived Metrics
 
 - Health Score
+- Governance score (Governance → Health Scorecard): equal-weight mean of available bus factor,
+  governance file coverage, push freshness, recent open-issue activity and closed PR percentage.
+  See `src/services/governanceScore.js` for the formula. Only five-signal scores enter the summary.
 - Activity Classification (repo-level; previously called "lifecycle" in
   some older code/tooltips — that naming is deprecated, use
   `activityClassification`)
