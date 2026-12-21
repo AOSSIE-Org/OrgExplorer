@@ -8,6 +8,7 @@ import RateLimitBanner from './components/RateLimitBanner'
 import HomePage        from './pages/HomePage'
 import OverviewPage    from './pages/OverviewPage'
 import RepositoriesPage from './pages/RepositoriesPage'
+import PullRequestsPage from './pages/PullRequestsPage'
 import ContributorsPage from './pages/ContributorsPage'
 import ContributorProfilePage from './pages/ContributorProfilePage'
 import NetworkPage     from './pages/NetworkPage'
@@ -48,6 +49,7 @@ function AppContent() {
         <Route path="/"             element={<HomePage />} />
         <Route path="/overview"     element={<RequireAnalysis><OverviewPage /></RequireAnalysis>} />
         <Route path="/repositories" element={<RequireAnalysis><RepositoriesPage /></RequireAnalysis>} />
+        <Route path="/pull-requests" element={<RequireAnalysis><PullRequestsPage /></RequireAnalysis>} />
         <Route path="/contributors" element={<RequireAnalysis><ContributorsPage /></RequireAnalysis>} />
         <Route path="/contributors/:username" element={<RequireAnalysis><ContributorProfilePage /></RequireAnalysis>} />
         <Route path="/network"      element={<RequireAnalysis><NetworkPage /></RequireAnalysis>} />
