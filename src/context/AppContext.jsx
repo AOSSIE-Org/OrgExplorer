@@ -159,6 +159,12 @@ export function AppProvider({ children }) {
     }
   }, [])
 
+  // Identity of the latest exploration. Analytics runs capture it before they
+  // start fetching and discard their results if a newer exploration has begun
+  // in the meantime, so pull requests fetched for the previous organizations
+  // never land in (or get persisted with) the new model.
+  const explorationId = useRef(0)
+
   // Multi-org explore
   const explore = useCallback(async orgNames => {
     // Trim and dedupe case-insensitively: `AOSSIE-Org` and `aossie-org`
@@ -174,11 +180,13 @@ export function AppProvider({ children }) {
       }
     }
     if (!names.length) return false
+    explorationId.current += 1
     setLoading(true);
     setError('');
     setModel(null);
     setOrgs([]);
     setIssuesData({});
+    setPullsData({});
     setLastOrgNames(names);
     setAuditComplete(false);
     setAdvanceAnalyticsComplete(false);
@@ -342,11 +350,18 @@ export function AppProvider({ children }) {
     if (advanceAnalyticsLoading) return
 
     let currentModel = model
+    // Identity of the exploration whose model this run analyses. When a
+    // re-exploration is needed, explore() assigns the new id synchronously
+    // before its first await, so reading it right after the call ties this
+    // run to that exploration rather than to any later one.
+    let runId = explorationId.current
     if (!isComplete) {
       setAdvanceAnalyticsLoading(true) // reflect "working" immediately
-      const freshModel = await runFullExplore()
+      const pending = runFullExplore()
+      runId = explorationId.current
+      const freshModel = await pending
       setAdvanceAnalyticsLoading(false)
-      if (!freshModel) return
+      if (!freshModel || runId !== explorationId.current) return
       currentModel = freshModel
     }
 
@@ -362,6 +377,13 @@ export function AppProvider({ children }) {
         map[`${repo.orgLogin}/${repo.name}`] = await fetchPulls(repo.orgLogin, repo.name, pat)
       }))
     }
+
+    // A newer exploration started while these pull requests were loading.
+    if (runId !== explorationId.current) {
+      setAdvanceAnalyticsLoading(false)
+      return
+    }
+
     setPullsData(map)
     setAdvanceAnalyticsLoading(false)
     setAdvanceAnalyticsComplete(!!pat)
@@ -373,13 +395,17 @@ export function AppProvider({ children }) {
     if (govLoading || advanceAnalyticsLoading) return
 
     let currentModel = model
+    // See runAdvanceAnalytics: tie this run to the exploration it analyses.
+    let runId = explorationId.current
     if (!isComplete) {
       setGovLoading(true)
       setAdvanceAnalyticsLoading(true)
-      const freshModel = await runFullExplore()
+      const pending = runFullExplore()
+      runId = explorationId.current
+      const freshModel = await pending
       setGovLoading(false)
       setAdvanceAnalyticsLoading(false)
-      if (!freshModel) return
+      if (!freshModel || runId !== explorationId.current) return
       currentModel = freshModel
     }
 
@@ -402,6 +428,13 @@ export function AppProvider({ children }) {
         return map
       })()
     ])
+
+    // A newer exploration started while these results were loading.
+    if (runId !== explorationId.current) {
+      setGovLoading(false)
+      setAdvanceAnalyticsLoading(false)
+      return
+    }
 
     setIssuesData(issuesMap)
     setPullsData(pullsMap)
