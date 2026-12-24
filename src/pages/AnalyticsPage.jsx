@@ -31,7 +31,7 @@ export default function AnalyticsPage() {
   const [orgFilter, setOrgFilter] = useState('All Organizations')
   const issueKeys = Object.keys(issuesData || {})
   const pullKeys = Object.keys(pullsData || {})
-  const allOrgs = [...new Set((issueKeys.length > 0 ? issueKeys : pullKeys).map(k => k.split('/')[0]))] //array of all orgs
+  const allOrgs = [...new Set([...issueKeys, ...pullKeys].map(k => k.split('/')[0]))] //array of all orgs
   const handleOrgChange = e => {
     setOrgFilter(e.target.value)
     setSelectedRepoForAM("All Repositories");
@@ -55,9 +55,12 @@ export default function AnalyticsPage() {
 
   const filteredIssues = useMemo(() => {
     if (selectedRepo === 'All') return orgFilter==="All Organizations"?allIssues:allIssuesOfOrg;
-    const key = Object.keys(issuesData || {}).find(k => k.split('/')[1] === selectedRepo)
+    const key = Object.keys(issuesData || {}).find(k => {
+      const [org, repo] = k.split('/')
+      return repo === selectedRepo && (orgFilter === 'All Organizations' || org === orgFilter)
+    })
     return key ? (issuesData[key] || []) : []
-  }, [allIssues, selectedRepo, issuesData,orgFilter])
+  }, [allIssues, allIssuesOfOrg, selectedRepo, issuesData, orgFilter])
 
   const series = useMemo(() =>
     buildTimeSeries(filteredIssues, granularity),
