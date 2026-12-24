@@ -1,6 +1,6 @@
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within, fireEvent } from '@testing-library/react'
 import AnalyticsPage from './AnalyticsPage'
 
 const mockUseApp = vi.fn()
@@ -30,13 +30,19 @@ vi.mock('recharts', () => {
 })
 
 vi.mock('../hooks/useSortedData', () => ({
-  useAdvancedMetrics: () => ({
-    merged: 0,
-    open: 0,
-    closed: 0,
-    avgMergeHours: 0,
-    acceptanceRate: 0,
-  }),
+  useAdvancedMetrics: (pulls = []) => {
+    const merged = pulls.filter(p => p.merged_at).length
+    const closed = pulls.filter(p => !p.merged_at && p.state === 'closed').length
+    const open = pulls.filter(p => p.state === 'open').length
+    return {
+      merged,
+      open,
+      closed,
+      rejected: closed,
+      avgMergeHours: 0,
+      acceptanceRate: pulls.length ? Math.round((merged / pulls.length) * 100) : 0,
+    }
+  },
 }))
 
 describe('AnalyticsPage Organization Filter Dropdown', () => {
@@ -69,9 +75,11 @@ describe('AnalyticsPage Organization Filter Dropdown', () => {
     render(<AnalyticsPage />)
 
     const selects = screen.getAllByLabelText('Filter stats by organization')
-    expect(selects.length).toBeGreaterThan(0)
-    const options = Array.from(selects[0].querySelectorAll('option')).map(o => o.textContent)
-    expect(options).toEqual(['All Organizations', 'AOSSIE-Org', 'Google'])
+    expect(selects).toHaveLength(2)
+    selects.forEach(select => {
+      const options = within(select).getAllByRole('option').map(o => o.textContent)
+      expect(options).toEqual(['All Organizations', 'AOSSIE-Org', 'Google'])
+    })
   })
 
   it('populates organization options from issuesData when issuesData is non-empty', () => {
@@ -103,7 +111,57 @@ describe('AnalyticsPage Organization Filter Dropdown', () => {
     render(<AnalyticsPage />)
 
     const selects = screen.getAllByLabelText('Filter stats by organization')
-    const options = Array.from(selects[0].querySelectorAll('option')).map(o => o.textContent)
-    expect(options).toEqual(['All Organizations', 'AOSSIE-Org', 'FOSSASIA'])
+    expect(selects).toHaveLength(2)
+    selects.forEach(select => {
+      const options = within(select).getAllByRole('option').map(o => o.textContent)
+      expect(options).toEqual(['All Organizations', 'AOSSIE-Org', 'FOSSASIA'])
+    })
+  })
+
+  it('preserves organization identity when looking up duplicate repository names in Advanced Analytics', () => {
+    mockUseApp.mockReturnValue({
+      model: {
+        repositories: [
+          { full_name: 'OrgA/shared', name: 'shared' },
+          { full_name: 'OrgB/shared', name: 'shared' },
+        ],
+        summary: {},
+      },
+      issuesData: {},
+      pullsData: {
+        'OrgA/shared': [
+          { id: 1, state: 'closed', merged_at: '2026-01-01T00:00:00Z' },
+        ],
+        'OrgB/shared': [
+          { id: 2, state: 'closed', merged_at: '2026-01-02T00:00:00Z' },
+          { id: 3, state: 'closed', merged_at: '2026-01-03T00:00:00Z' },
+          { id: 4, state: 'closed', merged_at: null },
+        ],
+      },
+      runAudit: vi.fn(),
+      govLoading: false,
+      runAdvanceAnalytics: vi.fn(),
+      advanceAnalyticsLoading: false,
+      advanceAnalyticsComplete: true,
+      runFullAnalytics: vi.fn(),
+      auditComplete: false,
+      loading: false,
+      runGovernanceAnalysis: vi.fn(),
+      pat: '',
+    })
+
+    render(<AnalyticsPage />)
+
+    const orgSelects = screen.getAllByLabelText('Filter stats by organization')
+    fireEvent.change(orgSelects[1], { target: { value: 'OrgB' } })
+
+    const repoSelects = screen.getAllByRole('combobox')
+    const amRepoSelect = repoSelects.find(select =>
+      within(select).queryByRole('option', { name: 'All Repositories' })
+    )
+    fireEvent.change(amRepoSelect, { target: { value: 'shared' } })
+
+    // OrgB/shared has 2 merged and 1 closed (67.0% acceptance), whereas OrgA/shared has 1 merged (100.0%)
+    expect(screen.getByText('67.0')).toBeTruthy()
   })
 })

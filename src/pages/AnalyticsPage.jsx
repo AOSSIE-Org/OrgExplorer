@@ -66,9 +66,12 @@ export default function AnalyticsPage() {
 
   const filteredPulls = useMemo(() => {
     if (selectedRepoForAM === 'All Repositories') return orgFilter==="All Organizations"? Object.values(pullsData || {}).flat():allPullsOfOrg;
-    const key = Object.keys(pullsData || {}).find(k => k.split('/')[1] === selectedRepoForAM)
+    const key = Object.keys(pullsData || {}).find(k => {
+      const [org, repo] = k.split('/')
+      return repo === selectedRepoForAM && (orgFilter === 'All Organizations' || org === orgFilter)
+    })
     return key ? (pullsData[key] || []) : []
-  }, [pullsData, selectedRepoForAM,orgFilter])
+  }, [pullsData, selectedRepoForAM, orgFilter, allPullsOfOrg])
 
   const advancedMetrics = useAdvancedMetrics(filteredPulls)
 
