@@ -29,7 +29,9 @@ export default function AnalyticsPage() {
   const [selectedRepo, setSelectedRepo] = useState('All')
   const [selectedRepoForAM, setSelectedRepoForAM] = useState("All Repositories");
   const [orgFilter, setOrgFilter] = useState('All Organizations')
-  const allOrgs = issuesData?[...new Set((Object.keys(issuesData)).map(k=>k.split('/')[0]))]:[...new Set((Object.keys(pullsData)).map(k=>k.split('/')[0]))];//array of all orgs
+  const issueKeys = Object.keys(issuesData || {})
+  const pullKeys = Object.keys(pullsData || {})
+  const allOrgs = [...new Set([...issueKeys, ...pullKeys].map(k => k.split('/')[0]))] //array of all orgs
   const handleOrgChange = e => {
     setOrgFilter(e.target.value)
     setSelectedRepoForAM("All Repositories");
@@ -53,9 +55,12 @@ export default function AnalyticsPage() {
 
   const filteredIssues = useMemo(() => {
     if (selectedRepo === 'All') return orgFilter==="All Organizations"?allIssues:allIssuesOfOrg;
-    const key = Object.keys(issuesData || {}).find(k => k.split('/')[1] === selectedRepo)
+    const key = Object.keys(issuesData || {}).find(k => {
+      const [org, repo] = k.split('/')
+      return repo === selectedRepo && (orgFilter === 'All Organizations' || org === orgFilter)
+    })
     return key ? (issuesData[key] || []) : []
-  }, [allIssues, selectedRepo, issuesData,orgFilter])
+  }, [allIssues, allIssuesOfOrg, selectedRepo, issuesData, orgFilter])
 
   const series = useMemo(() =>
     buildTimeSeries(filteredIssues, granularity),
@@ -64,9 +69,12 @@ export default function AnalyticsPage() {
 
   const filteredPulls = useMemo(() => {
     if (selectedRepoForAM === 'All Repositories') return orgFilter==="All Organizations"? Object.values(pullsData || {}).flat():allPullsOfOrg;
-    const key = Object.keys(pullsData || {}).find(k => k.split('/')[1] === selectedRepoForAM)
+    const key = Object.keys(pullsData || {}).find(k => {
+      const [org, repo] = k.split('/')
+      return repo === selectedRepoForAM && (orgFilter === 'All Organizations' || org === orgFilter)
+    })
     return key ? (pullsData[key] || []) : []
-  }, [pullsData, selectedRepoForAM,orgFilter])
+  }, [pullsData, selectedRepoForAM, orgFilter, allPullsOfOrg])
 
   const advancedMetrics = useAdvancedMetrics(filteredPulls)
 
