@@ -41,32 +41,35 @@ and discover organization insights.
 
 ## 🚀 Features
 
-- **Fully Browser-Based** — Runs entirely in the browser with GitHub's REST API. No backend server required.
+- **Fully Browser-Based** — Runs entirely in the browser with GitHub's REST API v3. No backend server required.
 
-- **Organization Dashboard** — Overview of repositories, stars, contributors, creation timeline, tech stack, and activity metrics.
+- **Multi-Organization Portfolio Analysis** — Explore a single organization or compare multiple GitHub organizations together, including cross-organization contributor detection.
+
+- **Organization Dashboard** — Overview of repositories, stars, forks, active repos, creation timeline, language distribution, and composite health scores.
   The creation timeline groups loaded repositories by UTC month or year, follows the organization filter,
   and shows period counts and cumulative totals on hover. These totals cover loaded repositories;
   deleted repositories and complete historical totals are not represented.
 
-- **Repository Analytics** — Deep insights into repository health, commit frequency, contributor density, issue trends, and language composition.
+- **Repository & PR Analytics** — Insights into repository health, activity classification (`Thriving`, `Active`, `Dormant`, `Hibernating`), weekly/monthly PR & issue velocity, PR acceptance rate, merge time, and CSV exports.
 
-- **Contributor Network Visualization** — Graph-based view of how contributors collaborate across repositories.
+- **Contributor Network Visualization** — Interactive D3.js force-directed bipartite graph (`/network`) showing how contributors collaborate across repositories.
 
-- **Bus Factor & Risk Detection** — Identify single points of failure and contributor concentration risks.
+- **Bus Factor & Risk Detection** — Identify single points of failure and contributor concentration risks, plus detailed per-contributor profile pages.
 
-- **Activity & Growth Trends** — Track repository creation patterns, commit activity, and engagement over time.
+- **Governance Audits** — Detect dead issues (>90 days open), zombie PRs (>90 days open), stale issue ratios, and repositories missing a license (fetches up to 100 combined issue and PR items per repository without a PAT, or up to 1,000 with a PAT).
 
-- **Authenticated Mode** — Optional GitHub GraphQL API for enhanced data access and deeper analytics.
+- **Authenticated Mode (Optional PAT)** — Add a GitHub Personal Access Token in Settings to unlock 5,000 req/hr (vs. 60 req/hr unauthenticated) and fetch repositories up to the organization's `public_repos` count instead of the unauthenticated top-10 repository subset (contributor, issue, and PR fetches stop after 10 pages / 1,000 items per repository).
 
 ---
 
 ## 💻 Tech Stack
 
-**Frontend**: React 18 · TypeScript · TailwindCSS · Vite  
-**Visualizations**: D3.js · Recharts  
-**Data**: GitHub REST & GraphQL APIs  
-**Storage**: IndexedDB (browser-based caching)  
-**Build**: Vite with React plugin
+**Frontend**: React 18 · JavaScript (JSX) · React Router v6 · TailwindCSS v4 · Vite  
+**Visualizations**: D3.js v7 · Recharts  
+**Data**: GitHub REST API v3  
+**Storage**: IndexedDB (native browser API) · localStorage  
+**Testing**: Vitest · React Testing Library  
+**Build**: Vite with `@vitejs/plugin-react` & `@tailwindcss/vite`
 
 ---
 
@@ -81,25 +84,20 @@ flowchart TD
 
 subgraph USER_BROWSER["User Browser"]
 
-    %% -------------------------
-    %% UI LAYER
-    %% -------------------------
-    subgraph UI_LAYER["UI Layer"]
-        UI1[Organization Selector]
-        UI2[Repo List]
-        UI3[Contributor View]
-        UI4[Graph View]
-        UI5[Settings View<br/>Add PAT / Refresh Data]
+    subgraph UI_LAYER["UI Layer (React + React Router v6)"]
+        UI1[Home / Multi-Org Selector]
+        UI2[Overview & Repositories]
+        UI3[Contributors & Profiles]
+        UI4[Network Graph /network]
+        UI5[Analytics & Governance]
+        UI6[Settings<br/>PAT / Cache / Quota]
     end
 
-    %% -------------------------
-    %% LOGIC LAYER
-    %% -------------------------
-    subgraph LOGIC_LAYER["Logic Layer"]
-        L1[User Interaction with UI]
-        L2[UI State Handling<br/>Selection Tracking]
-        L3[Cache Validation Logic<br/>Check IndexedDB]
-        L4[Rate Limit Awareness]
+    subgraph LOGIC_LAYER["Logic & State Layer (AppContext)"]
+        L1[User Interaction & Explore]
+        L2[Hydrate Analytical Model<br/>from IndexedDB on Startup]
+        L3[Check API Response Cache<br/>per Normalized URL]
+        L4[Rate Limit Awareness<br/>rate-limit-update Event]
     end
 
 end
@@ -109,6 +107,7 @@ UI2 --> L1
 UI3 --> L1
 UI4 --> L1
 UI5 --> L1
+UI6 --> L1
 
 L1 --> L2
 L2 --> L3
@@ -117,22 +116,21 @@ L2 --> L3
 %% CACHE CHECK
 %% =========================
 
-L3 --> CACHE_DECISION{Data cached<br/>in IndexedDB?}
+L3 --> CACHE_DECISION{Response cached<br/>in IndexedDB &lt; 1hr?}
 
-CACHE_DECISION -- Yes --> LOAD_CACHE[Load Data from IndexedDB]
-
-CACHE_DECISION -- No --> API_FLOW_START[Start Data Fetch <br/>GraphQL / REST]
+CACHE_DECISION -- Yes --> BUILD_MODEL[Build Analytical Model<br/>in Memory]
+CACHE_DECISION -- No --> API_FLOW_START[Start Data Fetch<br/>GitHub REST API v3]
 
 %% =========================
 %% AUTH MODE DECISION
 %% =========================
 
-subgraph AUTH_LAYER["GitHub API Request Logic"]
+subgraph AUTH_LAYER["GitHub REST API v3 Request Logic"]
 
     AUTH_CHECK{PAT Available?}
 
-    AUTH_CHECK -- Yes --> AUTH_MODE[Request using PAT<br/>Higher Rate Limit]
-    AUTH_CHECK -- No --> UNAUTH_MODE[Unauthenticated Mode<br/>60 req/hour]
+    AUTH_CHECK -- Yes --> AUTH_MODE[Authenticated Request<br/>5,000 req/hr · Up to public_repos &amp; 10 Pages/Repo]
+    AUTH_CHECK -- No --> UNAUTH_MODE[Unauthenticated Mode<br/>60 req/hour · Top-10 Repos &amp; Capped Pages]
 
 end
 
@@ -145,113 +143,88 @@ UNAUTH_MODE --> API_REQUEST
 %% GITHUB API LAYER
 %% =========================
 
-API_REQUEST[GitHub API Request]
-API_REQUEST --> GITHUB_LAYER[GitHub API Layer<br/>GitHub Server]
+API_REQUEST[GitHub REST API Request]
+API_REQUEST --> GITHUB_LAYER[GitHub API Server<br/>api.github.com]
 
-GITHUB_LAYER --> RESPONSE_CHECK{Data Response}
+GITHUB_LAYER --> RESPONSE_CHECK{Response Status}
 
-RESPONSE_CHECK -- Success --> STORE_DATA[Store in IndexedDB]
-RESPONSE_CHECK -- Failure --> ERROR_STATE[Error Message<br/>Failed to Load Data]
+RESPONSE_CHECK -- Success --> STORE_API_CACHE[Cache Response in<br/>orgexplorer_cache]
+RESPONSE_CHECK -- Failure / 403 / 429 --> ERROR_STATE[Error / Rate-Limit Banner]
 
-STORE_DATA --> LOAD_CACHE
+STORE_API_CACHE --> BUILD_MODEL
+BUILD_MODEL --> STORE_MODEL[Persist Model in<br/>orgexplorer DB]
 
 %% =========================
 %% LOCAL STORAGE LAYER
 %% =========================
 
-subgraph LOCAL_STORAGE["Local Storage Layer"]
+subgraph LOCAL_STORAGE["Browser Storage Layer"]
 
-    subgraph INDEXED_DB["IndexedDB (via idb)"]
-        DB1[Org Store]
-        DB2[Repo Store]
-        DB3[Contributor Store]
-        DB4[Graph Store]
-        DB5[Node-Edge Store]
-        DB6[Metadata]
+    subgraph INDEXED_DB["Native IndexedDB (1-hour TTL)"]
+        DB1[orgexplorer DB<br/>analysis store: latest model]
+        DB2[orgexplorer_cache DB<br/>cache store: REST responses]
     end
 
     subgraph LOCAL_STORAGE_META["localStorage"]
-        LS1[Last Fetched]
-        LS2[TTL]
-        LS3[GitHub Rate Info]
-        LS4[Known Present Flags]
+        LS1[oe_pat: Personal Access Token]
+        LS2[oe_rate_limit: GitHub Quota]
+        LS3[oe_recent: Recent Searches]
+        LS4[oe_theme: Dark / Light Theme]
     end
 
 end
 
-STORE_DATA --> INDEXED_DB
-STORE_DATA --> LOCAL_STORAGE_META
-
-LOAD_CACHE --> VISUAL_PAGE_1
-LOAD_CACHE --> VISUAL_PAGE_2
-
-%% =========================
-%% VISUALIZATION PAGE 1
-%% =========================
-
-subgraph VISUAL_PAGE_1["Page 1 - Repo + Contributors Graph"]
-
-    subgraph GRAPH_LAYER_1["Visualization Layer (Graph Visualization)"]
-        G1_NODE[Node Builder]
-        G1_EDGE[Edge Builder]
-        G1_LAYOUT[Layout Engine]
-        G1_INTERACT[Interaction Layer<br/>Hover → Tooltip<br/>Click → Detail Panel]
-    end
-
-    G1_NOTE[Shows one repo with all contributors<br/>Node & Edge Form]
-
-end
+STORE_API_CACHE --> DB2
+STORE_MODEL --> DB1
+L4 --> LS2
+UI6 --> LS1
 
 %% =========================
-%% VISUALIZATION PAGE 2
+%% VISUALIZATION LAYER
 %% =========================
 
-subgraph VISUAL_PAGE_2["Page 2 - All Repos Graph"]
+BUILD_MODEL --> VISUALS
 
-    subgraph GRAPH_LAYER_2["Visualization Layer (Graph Visualization)"]
-        G2_NODE[Node Builder]
-        G2_EDGE[Edge Builder]
-        G2_LAYOUT[Layout Engine]
-        G2_INTERACT[Interaction Layer<br/>Hover → Tooltip<br/>Click → Detail Panel]
-    end
-
-    G2_NOTE[Shows all repos<br/>Node & Edge Form]
-
+subgraph VISUALS["Visualization &amp; Dashboard Views"]
+    V1[D3.js v7 Force Graph<br/>/network: Repos + Contributors<br/>Zoom, Drag, Hover Tooltip &amp; Filters]
+    V2[Recharts<br/>/analytics &amp; Contributor Profiles<br/>Time-Series Area, Bar, Pie &amp; Radial Charts]
+    V3[Governance &amp; Tables<br/>Bus Factor, Health Scores, Dead Issues &amp; Zombie PRs]
 end
 ```
 
 ### System Structure
 
-- Frontend (React + D3.js)
-- Data Processing Layer (analytics engine)
-- GitHub REST API
-- Optional GitHub GraphQL API
-- Database (IndexedDB for caching, local storage for user settings)
-- UI Rendering Layer (dashboard, graphs, panels)
+- **Frontend**: React 18, React Router v6, TailwindCSS v4, D3.js v7, and Recharts
+- **Data Processing Layer**: Client-side analytics engine (`src/services/analytics.js`)
+- **Data Source**: GitHub REST API v3 (`src/services/github.js`)
+- **Browser Storage**: Native IndexedDB (`orgexplorer` for analytical models, `orgexplorer_cache` for API responses; 1-hour TTL) and `localStorage` (PAT, rate-limit info, recent searches, and theme preference)
+- **UI Rendering Layer**: Dashboard pages, D3 force-directed network graph, Recharts charts, and governance views
 
-Data flows:
+Data flow:
 
-User → Frontend → API → GitHub APIs → Processing Layer → Database → UI Rendering
+User → React UI → AppContext → IndexedDB Cache Check → GitHub REST API v3 → Analytics Engine → IndexedDB Persistence → UI & Visualizations
 
 ---
 
 ## 🔄 User Flow
 
 ```
-User enters organization name
+User enters one or more organization names
         ↓
-REST API fetches public insights
+IndexedDB checked for cached REST responses / model
         ↓
-Analytics engine computes metrics
+GitHub REST API v3 fetches org, repo & contributor data
         ↓
-Dashboard renders visual intelligence
+Analytics engine computes health, bus factor & metrics
         ↓
-(Optional) User enables authenticated mode
+Dashboard, D3 network graph & Recharts views render
+        ↓
+(Optional) User adds PAT in Settings for 5,000 req/hr & expanded repo/page limits
 ```
 
 ### Quick Start
 
-**Prerequisites:** Node.js current LTS (20.x or 22.x; if commands fail, upgrade Node first) and npm (comes with Node; this repo uses `package-lock.json` for consistency).
+**Prerequisites:** Node.js `22.13`+ (within 22.x) or `24`+ recommended (CI deploys with Node 22; Vite 8 requires `^20.19.0 || >=22.12.0`) and npm (comes with Node; this repo uses `package-lock.json` for consistency).
 
 1. **Clone & Install**
    ```bash
@@ -264,50 +237,60 @@ Dashboard renders visual intelligence
    ```bash
    npm run dev
    ```
-   Open http://localhost:5173 in your browser.
+   Open `http://localhost:5173` in your browser.
 
-3. **Build for Production**
+3. **Run Tests**
+   ```bash
+   npm test -- --run
+   npm run coverage
+   ```
+   (`npm test` alone starts Vitest in interactive watch mode; quit with `q` before running another command, or pass `-- --run` for a single run.)
+
+4. **Build & Preview for Production**
    ```bash
    npm run build
    npm run preview
    ```
 
-If `.env.example` exists, copy it to `.env` and fill in values as documented. Otherwise, no environment files are required for local development.
+No environment variables or `.env` files are required for local development.
 
 ### Project Structure
 
 ```
 OrgExplorer/
-├── public/              # Static assets (logos, etc.)
+├── public/              # Static assets (logos, robots.txt, sitemap.xml)
 ├── src/
-│   ├── App.tsx         # Root component
-│   ├── main.tsx        # React entry point
-│   ├── components/     # Reusable components
-│   ├── pages/          # Page components
-│   ├── utils/          # Helper functions
-│   └── styles/         # Global & module styles
-├── index.html          # HTML entry point
-├── vite.config.ts      # Vite configuration
-├── eslint.config.js    # ESLint rules (ESLint 9)
-├── tsconfig.json       # TypeScript config
-└── package.json        # Dependencies & scripts
+│   ├── App.jsx          # Root component & routes
+│   ├── main.jsx         # React entry point
+│   ├── assets/          # Bundled SVG assets
+│   ├── components/      # Reusable UI components
+│   ├── context/         # AppContext & ThemeContext
+│   ├── hooks/           # Custom React hooks
+│   ├── pages/           # Page components
+│   ├── services/        # GitHub REST API, IndexedDB cache & analytics
+│   ├── styles/          # Global & Tailwind CSS styles
+│   ├── test/            # Vitest setup
+│   └── utils/           # Helper functions
+├── index.html           # HTML entry point
+├── vite.config.js       # Vite & Vitest configuration
+├── eslint.config.js     # ESLint configuration
+└── package.json         # Dependencies & scripts
 ```
 
 ### Before Submitting a PR
 
-There is no test script yet. Run these and fix any errors:
+Run the test suite and production build, and fix any errors:
 
 ```bash
-npm run lint      # Check code style and TypeScript
+npm test -- --run # Run Vitest unit tests once
 npm run build     # Ensure production build succeeds
 ```
 
 ### Code Standards
 
-- Follow the existing **ESLint** configuration (`eslint.config.js`) and match patterns in nearby files.
+- Match existing code style and patterns in nearby files (note: `eslint.config.js` is present, though no `lint` script is currently configured in `package.json`).
 - Use `const` by default; only use `let` when reassignment is needed.
 - **No unnecessary dependencies**: use browser APIs when possible.
-- **Type safety**: use TypeScript for new code; avoid `any` when possible.
 - Don't commit API keys, build outputs, or `node_modules`.
 
 ---
@@ -330,4 +313,4 @@ Licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) f
 - GitHub API Documentation
 - React, Vite, and D3.js communities
 
-© 2026 AOSSIE. All rights reserved.
+© 2026 AOSSIE. Licensed under the GNU General Public License v3.0.
