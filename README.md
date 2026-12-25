@@ -224,7 +224,7 @@ Dashboard, D3 network graph & Recharts views render
 
 ### Quick Start
 
-**Prerequisites:** Node.js `22.13` or later recommended (CI deploys with Node 22; Vite 8 requires `^20.19.0 || >=22.12.0`) and npm (comes with Node; this repo uses `package-lock.json` for consistency).
+**Prerequisites:** Node.js `22.13`+ (within 22.x) or `24`+ recommended (CI deploys with Node 22; Vite 8 requires `^20.19.0 || >=22.12.0`) and npm (comes with Node; this repo uses `package-lock.json` for consistency).
 
 1. **Clone & Install**
    ```bash
